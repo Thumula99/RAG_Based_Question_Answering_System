@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+from pathlib import Path
 import uuid
 import streamlit as st
 
@@ -41,7 +42,7 @@ st.markdown(
 PRODUCTION_MODEL = "gemini-3.5-flash"
 
 
-def _history_path() -> "Path":
+def _history_path() -> Path:
     return WORKSPACES_DIR / st.session_state["session_id"] / "chat_history.json"
 
 
