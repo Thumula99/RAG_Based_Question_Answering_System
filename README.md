@@ -1,4 +1,4 @@
-# Document Intelligence Assistant — Gemini 3.5 Hybrid RAG
+# Document Intelligence Assistant — Hybrid RAG
 
 A production-ready, 100% free-tier compatible **Retrieval-Augmented Generation (RAG)** web application powered by **Google Gemini 3.5** (`gemini-3.5-flash` & `gemini-3.5-flash-lite`), **FAISS** semantic search, and **BM25** lexical keyword fusion.
 
