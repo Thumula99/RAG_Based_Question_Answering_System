@@ -18,4 +18,9 @@ jobs:
             echo "STREAMLIT_APP_URL secret is not set. Add it in Repo Settings -> Secrets and variables -> Actions."
             exit 0
           fi
-          curl -fsSL -o /dev/null -w "HTTP %{http_code}\n" "$APP_URL"
+          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$APP_URL")
+          echo "HTTP $STATUS"
+          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 400 ]; then
+            exit 1
+          fi
+
