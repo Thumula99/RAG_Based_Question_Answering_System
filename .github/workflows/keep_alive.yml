@@ -2,25 +2,71 @@ name: Keep Streamlit App Alive
 
 on:
   schedule:
-    # Ping every 15 minutes
-    - cron: "*/15 * * * *"
+    # Run every 6 hours with a real browser session
+    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 jobs:
-  ping:
+  keep-alive:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Ping Streamlit App
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright & Chromium
+        run: |
+          pip install --quiet playwright
+          playwright install chromium
+          playwright install-deps chromium
+
+      - name: Open Streamlit App in Headless Chromium
         env:
           APP_URL: ${{ secrets.STREAMLIT_APP_URL }}
         run: |
-          if [ -z "$APP_URL" ]; then
-            echo "STREAMLIT_APP_URL secret is not set. Add it in Repo Settings -> Secrets and variables -> Actions."
-            exit 0
-          fi
-          STATUS=$(curl -sS -o /dev/null -w "%{http_code}" "$APP_URL")
-          echo "HTTP $STATUS"
-          if [ "$STATUS" -lt 200 ] || [ "$STATUS" -ge 400 ]; then
-            exit 1
-          fi
+          python - <<'EOF'
+          import os
+          import sys
+          from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
+          app_url = os.environ.get("APP_URL", "").strip()
+          if not app_url:
+              print("ERROR: STREAMLIT_APP_URL secret is not set. Add it in Repo Settings -> Secrets and variables -> Actions.")
+              sys.exit(1)
+
+          print(f"Visiting: {app_url}")
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              context = browser.new_context(viewport={"width": 1280, "height": 800})
+              page = context.new_page()
+              page.set_default_timeout(60000)
+
+              page.goto(app_url, wait_until="domcontentloaded")
+              page.wait_for_timeout(8000)
+
+              # If the app is asleep, click Streamlit's wake-up button
+              wake_button = page.get_by_role("button", name="Yes, get this app back up!")
+              try:
+                  if wake_button.is_visible(timeout=5000):
+                      print("App is asleep. Clicking 'Yes, get this app back up!'...")
+                      wake_button.click()
+                      page.wait_for_timeout(15000)
+                      # Wait until the wake button disappears or app container loads
+                      try:
+                          page.wait_for_selector('[data-testid="stApp"]', timeout=90000)
+                          print("App container loaded after waking up.")
+                      except PlaywrightTimeout:
+                          print("WARNING: Wake-up clicked, still waiting for app container.")
+                  else:
+                      print("App appears awake.")
+              except Exception as exc:
+                  print(f"Wake-up check note: {exc}")
+
+              # Keep WebSocket session open briefly so Streamlit registers real activity
+              page.wait_for_timeout(15000)
+              print(f"Final URL: {page.url}")
+              print(f"Page title: {page.title()}")
+              browser.close()
+          EOF
